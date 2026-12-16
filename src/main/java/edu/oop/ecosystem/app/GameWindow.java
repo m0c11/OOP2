@@ -5,12 +5,15 @@ import edu.oop.ecosystem.model.Herbivore;
 import edu.oop.ecosystem.model.Position;
 import edu.oop.ecosystem.model.World;
 import edu.oop.ecosystem.simulation.Simulation;
+import edu.oop.ecosystem.simulation.SimulationBenchmark;
+import edu.oop.ecosystem.simulation.WorldStorage;
 
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Path;
 import java.util.List;
 
-/** Простое графическое окно экосистемы. */
+/** Графическое окно симуляции экосистемы. */
 public class GameWindow extends JFrame {
     private Simulation simulation;
     private final Timer timer;
@@ -24,9 +27,8 @@ public class GameWindow extends JFrame {
     private final JButton stepButton = new JButton("Один ход");
     private int maxTurns = 30;
 
-    /** Создаёт окно программы. */
     public GameWindow() {
-        super("Экосистема на решётке");
+        super("Параллельная симуляция экосистемы");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLayout(new BorderLayout(10, 10));
         timer = new Timer(650, event -> nextTurn());
@@ -43,14 +45,15 @@ public class GameWindow extends JFrame {
                 board.add(cell);
             }
         }
+
         JPanel left = new JPanel(new BorderLayout());
         left.add(board, BorderLayout.CENTER);
         left.add(new JLabel("Синий: травоядные (Т)     Оранжевый: хищники (Х)"), BorderLayout.SOUTH);
         add(left, BorderLayout.CENTER);
 
         JPanel right = new JPanel(new BorderLayout(5, 5));
-        right.setPreferredSize(new Dimension(290, 520));
-        JPanel options = new JPanel(new GridLayout(5, 2, 5, 5));
+        right.setPreferredSize(new Dimension(310, 520));
+        JPanel options = new JPanel(new GridLayout(0, 2, 5, 5));
         options.add(new JLabel("Seed:"));
         options.add(seedField);
         options.add(new JLabel("Ходов:"));
@@ -58,8 +61,15 @@ public class GameWindow extends JFrame {
         options.add(startButton);
         options.add(pauseButton);
         options.add(stepButton);
+
         JButton resetButton = new JButton("Заново");
+        JButton saveButton = new JButton("Сохранить");
+        JButton loadButton = new JButton("Загрузить");
+        JButton benchmarkButton = new JButton("Сравнить 1 и 8 потоков");
         options.add(resetButton);
+        options.add(saveButton);
+        options.add(loadButton);
+        options.add(benchmarkButton);
         options.add(new JLabel("Показатели:"));
         options.add(statsLabel);
         right.add(options, BorderLayout.NORTH);
@@ -76,6 +86,9 @@ public class GameWindow extends JFrame {
         pauseButton.addActionListener(event -> pause());
         stepButton.addActionListener(event -> nextTurn());
         resetButton.addActionListener(event -> reset());
+        saveButton.addActionListener(event -> saveWorld());
+        loadButton.addActionListener(event -> loadWorld());
+        benchmarkButton.addActionListener(event -> runBenchmark());
 
         ((JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         reset();
@@ -139,17 +152,71 @@ public class GameWindow extends JFrame {
         updateScreen();
     }
 
+    private void saveWorld() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new java.io.File("ecosystem-save.json"));
+        if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            try {
+                WorldStorage.save(simulation, chooser.getSelectedFile().toPath());
+                log.append("Состояние сохранено в " + chooser.getSelectedFile().getName() + "\n");
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "Не удалось сохранить: " + e.getMessage());
+            }
+        }
+    }
+
+    private void loadWorld() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            try {
+                Simulation loaded = WorldStorage.load(chooser.getSelectedFile().toPath());
+                if (loaded.getWorld().getWidth() != 10 || loaded.getWorld().getHeight() != 10) {
+                    throw new IllegalArgumentException("Окно отображает поле 10 на 10.");
+                }
+                timer.stop();
+                simulation = loaded;
+                log.append("Загружено состояние из " + chooser.getSelectedFile().getName() + "\n");
+                updateScreen();
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "Не удалось загрузить: " + e.getMessage());
+            }
+        }
+    }
+
+    private void runBenchmark() {
+        pause();
+        startButton.setEnabled(false);
+        stepButton.setEnabled(false);
+        log.append("Выполняется сравнение на поле в 1 000 000 клеток...\n");
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() {
+                return SimulationBenchmark.run();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    String result = get();
+                    log.append("\n" + result + "\n");
+                    JOptionPane.showMessageDialog(GameWindow.this, result,
+                            "Сравнение производительности", JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception e) {
+                    JOptionPane.showMessageDialog(GameWindow.this, "Ошибка сравнения: " + e.getMessage());
+                }
+                updateScreen();
+            }
+        }.execute();
+    }
+
     private void updateScreen() {
         World world = simulation.getWorld();
         int[][] herbivores = new int[10][10];
         int[][] predators = new int[10][10];
         for (Animal animal : world.getAnimals()) {
             Position p = animal.getPosition();
-            if (animal instanceof Herbivore) {
-                herbivores[p.getRow()][p.getColumn()]++;
-            } else {
-                predators[p.getRow()][p.getColumn()]++;
-            }
+            if (animal instanceof Herbivore) herbivores[p.getRow()][p.getColumn()]++;
+            else predators[p.getRow()][p.getColumn()]++;
         }
 
         for (int row = 0; row < 10; row++) {
@@ -164,7 +231,7 @@ public class GameWindow extends JFrame {
                         + herbivores[row][col] + ", хищников: " + predators[row][col]);
             }
         }
-        statsLabel.setText("<html>Ход " + world.getGeneration() + "/" + maxTurns
+        statsLabel.setText("<html>Поколение " + world.getGeneration()
                 + "<br>Т: " + world.getHerbivoreCount()
                 + " | Х: " + world.getPredatorCount()
                 + "<br>Трава: " + world.getTotalGrass() + "</html>");
