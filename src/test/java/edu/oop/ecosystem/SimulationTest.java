@@ -218,4 +218,12 @@ class SimulationTest {
         parallel.nextGenerationParallel(1);
         assertEquals(signature(sequential.getWorld()), signature(parallel.getWorld()));
     }
+
+    @Test void parallelWorksWithMoreThreadsThanRows() {
+        Simulation sequential = new Simulation(8, 2, 4, 1, 19);
+        Simulation parallel = new Simulation(8, 2, 4, 1, 19);
+        sequential.nextGeneration();
+        parallel.nextGenerationParallel(8);
+        assertEquals(signature(sequential.getWorld()), signature(parallel.getWorld()));
+    }
 }
