@@ -226,4 +226,17 @@ class SimulationTest {
         parallel.nextGenerationParallel(8);
         assertEquals(signature(sequential.getWorld()), signature(parallel.getWorld()));
     }
+
+    @Test void malformedSaveFileThrowsIOException() throws Exception {
+        Path file = tempDir.resolve("broken.json");
+        java.nio.file.Files.writeString(file, "{not-json");
+        assertThrows(java.io.IOException.class, () -> WorldStorage.load(file));
+    }
+
+    @Test void saveCreatesMissingParentDirectories() throws Exception {
+        Simulation simulation = new Simulation(3, 3, 2, 1, 5);
+        Path file = tempDir.resolve("nested").resolve("folder").resolve("world.json");
+        WorldStorage.save(simulation, file);
+        assertTrue(java.nio.file.Files.exists(file));
+    }
 }
