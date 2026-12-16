@@ -210,4 +210,12 @@ class SimulationTest {
             assertTrue(value >= 0 && value < 7);
         }
     }
+
+    @Test void parallelOneThreadMatchesSequential() {
+        Simulation sequential = new Simulation(20, 15, 8, 3, 77);
+        Simulation parallel = new Simulation(20, 15, 8, 3, 77);
+        sequential.nextGeneration();
+        parallel.nextGenerationParallel(1);
+        assertEquals(signature(sequential.getWorld()), signature(parallel.getWorld()));
+    }
 }
