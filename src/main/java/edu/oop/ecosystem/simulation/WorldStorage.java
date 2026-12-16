@@ -35,6 +35,10 @@ public class WorldStorage {
             data.animals.add(saved);
         }
 
+        Path parent = file.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         Files.writeString(file, GSON.toJson(data));
     }
 
