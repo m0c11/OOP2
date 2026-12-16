@@ -6,6 +6,7 @@ import edu.oop.ecosystem.model.Position;
 import edu.oop.ecosystem.model.Predator;
 import edu.oop.ecosystem.model.World;
 import edu.oop.ecosystem.simulation.Simulation;
+import edu.oop.ecosystem.simulation.DeterministicRandom;
 import edu.oop.ecosystem.simulation.WorldStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -193,5 +194,12 @@ class SimulationTest {
                     .append(':').append(animal.getAge());
         }
         return s.toString();
+    }
+
+    @Test void randomContinuesFromSavedState() {
+        DeterministicRandom first = new DeterministicRandom(41);
+        first.nextLong();
+        DeterministicRandom restored = new DeterministicRandom(first.getState());
+        assertEquals(first.nextLong(), restored.nextLong());
     }
 }
