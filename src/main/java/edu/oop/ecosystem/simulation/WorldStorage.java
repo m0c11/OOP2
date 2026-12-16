@@ -2,6 +2,7 @@ package edu.oop.ecosystem.simulation;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import edu.oop.ecosystem.model.*;
 
 import java.io.IOException;
@@ -38,7 +39,12 @@ public class WorldStorage {
     }
 
     public static Simulation load(Path file) throws IOException {
-        SaveData data = GSON.fromJson(Files.readString(file), SaveData.class);
+        SaveData data;
+        try {
+            data = GSON.fromJson(Files.readString(file), SaveData.class);
+        } catch (JsonParseException e) {
+            throw new IOException("Файл сохранения содержит некорректный JSON.", e);
+        }
         if (data == null || data.width <= 0 || data.height <= 0
                 || data.grass == null || data.animals == null) {
             throw new IOException("Файл сохранения повреждён или имеет неверный формат.");
