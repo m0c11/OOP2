@@ -6,21 +6,24 @@ import edu.oop.ecosystem.model.Position;
 import edu.oop.ecosystem.model.Predator;
 import edu.oop.ecosystem.model.World;
 import edu.oop.ecosystem.simulation.Simulation;
+import edu.oop.ecosystem.simulation.WorldStorage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SimulationTest {
+    @TempDir Path tempDir;
 
     @Test void positionStoresRow() { assertEquals(2, new Position(2, 3).getRow()); }
     @Test void positionStoresColumn() { assertEquals(3, new Position(2, 3).getColumn()); }
     @Test void equalPositionsAreEqual() { assertEquals(new Position(1, 1), new Position(1, 1)); }
     @Test void differentPositionsAreNotEqual() { assertNotEquals(new Position(1, 1), new Position(1, 2)); }
 
-    @Test
-    void herbivoreCopyKeepsData() {
+    @Test void herbivoreCopyKeepsData() {
         Herbivore h = new Herbivore(new Position(1, 2), 10, 3);
         Animal copy = h.copy();
         assertEquals(h.getPosition(), copy.getPosition());
@@ -49,8 +52,7 @@ class SimulationTest {
     }
 
     @Test void worldCountsHerbivores() {
-        World world = smallWorld(List.of(
-                new Herbivore(new Position(0, 0), 10, 0),
+        World world = smallWorld(List.of(new Herbivore(new Position(0, 0), 10, 0),
                 new Herbivore(new Position(1, 1), 10, 0)));
         assertEquals(2, world.getHerbivoreCount());
     }
@@ -80,8 +82,7 @@ class SimulationTest {
     }
 
     @Test void simulationRejectsNegativeAnimalCount() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Simulation(3, 3, -1, 0, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Simulation(3, 3, -1, 0, 1));
     }
 
     @Test void simulationCreatesCorrectAnimalCount() {
@@ -147,21 +148,48 @@ class SimulationTest {
         assertEquals(signature(a.getWorld()), signature(b.getWorld()));
     }
 
+    @Test void parallelGenerationMatchesSequential() {
+        Simulation sequential = new Simulation(80, 65, 30, 8, 41);
+        Simulation parallel = new Simulation(80, 65, 30, 8, 41);
+        for (int i = 0; i < 5; i++) {
+            sequential.nextGeneration();
+            parallel.nextGenerationParallel(8);
+        }
+        assertEquals(signature(sequential.getWorld()), signature(parallel.getWorld()));
+    }
+
+    @Test void parallelRejectsZeroThreads() {
+        Simulation simulation = new Simulation(3, 3, 1, 1, 1);
+        assertThrows(IllegalArgumentException.class, () -> simulation.nextGenerationParallel(0));
+    }
+
+    @Test void saveAndLoadContinuesSameSimulation() throws Exception {
+        Simulation original = new Simulation(12, 12, 15, 4, 123);
+        for (int i = 0; i < 4; i++) original.nextGeneration();
+
+        Path file = tempDir.resolve("world.json");
+        WorldStorage.save(original, file);
+        Simulation restored = WorldStorage.load(file);
+
+        assertEquals(signature(original.getWorld()), signature(restored.getWorld()));
+        for (int i = 0; i < 5; i++) {
+            original.nextGeneration();
+            restored.nextGeneration();
+        }
+        assertEquals(signature(original.getWorld()), signature(restored.getWorld()));
+    }
+
     private static World smallWorld(List<Animal> animals) {
         return new World(2, 2, new int[][]{{0, 0}, {0, 0}}, animals, 0);
     }
 
     private static String signature(World world) {
         StringBuilder s = new StringBuilder();
-        s.append(world.getGeneration()).append('|')
-                .append(world.getTotalGrass()).append('|')
-                .append(world.getHerbivoreCount()).append('|')
-                .append(world.getPredatorCount());
-
+        s.append(world.getGeneration()).append('|').append(world.getTotalGrass())
+                .append('|').append(world.getHerbivoreCount()).append('|').append(world.getPredatorCount());
         for (Animal animal : world.getAnimals()) {
-            s.append('|').append(animal.getClass().getSimpleName())
-                    .append(':').append(animal.getPosition())
-                    .append(':').append(animal.getEnergy())
+            s.append('|').append(animal.getClass().getSimpleName()).append(':')
+                    .append(animal.getPosition()).append(':').append(animal.getEnergy())
                     .append(':').append(animal.getAge());
         }
         return s.toString();
