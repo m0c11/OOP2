@@ -202,4 +202,12 @@ class SimulationTest {
         DeterministicRandom restored = new DeterministicRandom(first.getState());
         assertEquals(first.nextLong(), restored.nextLong());
     }
+
+    @Test void randomIntStaysInsideRequestedBound() {
+        DeterministicRandom random = new DeterministicRandom(123);
+        for (int i = 0; i < 1000; i++) {
+            int value = random.nextInt(7);
+            assertTrue(value >= 0 && value < 7);
+        }
+    }
 }
